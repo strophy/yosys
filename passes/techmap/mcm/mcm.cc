@@ -30,7 +30,11 @@ namespace Yosys::Mcm {
 UnsignedContainer::UnsignedContainer(const BigUnsigned &integer) : value(uint64_t(0))
 {
 	if (integer.bitLength() <= 64) {
-		value = integer.toUnsignedLong();
+		// BigUnsigned blocks are unsigned long, which is 32 bits wide on some platforms
+		uint64_t small_value = 0;
+		for (BigUnsigned::Index i = 0; i < integer.getLength(); i++)
+			small_value |= static_cast<uint64_t>(integer.getBlock(i)) << (i * BigUnsigned::N);
+		value = small_value;
 	} else {
 		value = integer;
 	}
@@ -38,9 +42,12 @@ UnsignedContainer::UnsignedContainer(const BigUnsigned &integer) : value(uint64_
 
 BigUnsigned UnsignedContainer::to_big_unsigned() const
 {
-	if (auto small_value = get_uint64_t())
-		// static cast needed for MacOS
-		return BigUnsigned(static_cast<unsigned long>(*small_value));
+	if (auto small_value = get_uint64_t()) {
+		BigUnsigned result;
+		for (BigUnsigned::Index i = 0; i * BigUnsigned::N < 64; i++)
+			result.setBlock(i, static_cast<BigUnsigned::Blk>(*small_value >> (i * BigUnsigned::N)));
+		return result;
+	}
 	return get<BigUnsigned>();
 }
 
